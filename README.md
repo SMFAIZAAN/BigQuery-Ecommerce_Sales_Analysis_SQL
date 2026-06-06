@@ -395,7 +395,7 @@ Looker Studio dashboard connected directly to BigQuery via the `data-to-insights
 
 ---
 
-![Google Merchandise Store — Ecommerce Analysis Dashboard](screenshots/dashboard.png)
+<img width="962" height="721" alt="Dashboard" src="https://github.com/user-attachments/assets/886c26b9-cf85-4e8d-b5d2-d12543d60051" />
 
 _Figure: Looker Studio dashboard showing all five panels — Revenue KPI ($510,081,005.94), Revenue by City bar chart, Monthly Revenue Trend area chart, Transactions by Channel bar chart, and Product Category Revenue pie chart._
 
