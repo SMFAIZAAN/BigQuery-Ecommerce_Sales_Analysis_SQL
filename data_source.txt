@@ -1,0 +1,280 @@
+================================================================================
+  DATA SOURCE — Google Merchandise Store Ecommerce Sales Analysis
+================================================================================
+
+PROJECT         : Google Merchandise Store — Ecommerce Sales Analysis
+TOOL            : Google BigQuery (Standard SQL)
+LAST UPDATED    : August 2017 (dataset end date)
+PREPARED BY     : Shaikh Md Faizaan
+
+--------------------------------------------------------------------------------
+1. DATA SOURCE DETAILS
+--------------------------------------------------------------------------------
+
+Platform        : Google BigQuery
+Project         : data-to-insights
+Dataset         : ecommerce
+Table           : all_sessions
+Full Table Path : data-to-insights.ecommerce.all_sessions
+
+Access URL      : https://console.cloud.google.com/bigquery
+Access Method   : Google Cloud Console (free sandbox tier)
+                  1 TB/month query processing at no cost
+                  No billing account required for sandbox access
+
+How to Add      : BigQuery Console → Add Data → Star a project by name
+                  Enter project name: data-to-insights
+                  Navigate to: ecommerce → all_sessions
+
+--------------------------------------------------------------------------------
+2. DATASET OVERVIEW
+--------------------------------------------------------------------------------
+
+Description     : Real Google Analytics session-level data from the Google
+                  Merchandise Store (store.google.com). Made publicly available
+                  in BigQuery for educational and portfolio use.
+
+Row Structure   : One row per pageview / session hit (NOT one row per session).
+                  A single user visit generates multiple rows — one per product
+                  page viewed, per funnel action taken, per transaction hit.
+                  Session-level analysis requires deduplication before aggregating.
+
+Table Size      : ~2.44 GB
+Columns         : 32
+Time Period     : August 2016 – August 2017 (13 months)
+Total Revenue   : $510,081,005.94 (after dividing micros by 1,000,000)
+Total Sessions  : ~475,000+ unique sessions (deduplicated)
+
+--------------------------------------------------------------------------------
+3. SCHEMA — ALL COLUMNS
+--------------------------------------------------------------------------------
+
+Column Name                  Type       Description
+--------------------------   -------    ----------------------------------------
+fullVisitorId                STRING     Unique identifier for each visitor.
+                                        Persists across sessions for the same
+                                        browser / device.
+
+visitId                      INTEGER    Session-level identifier. Not globally
+                                        unique — must be combined with
+                                        fullVisitorId for a unique session key.
+                                        Key: CONCAT(fullVisitorId,
+                                               CAST(visitId AS STRING))
+
+channelGrouping              STRING     Traffic source grouping. Values:
+                                        Referral, Direct, Organic Search,
+                                        Paid Search, Display, Social, Affiliates
+
+time                         INTEGER    Time of the hit in seconds from the
+                                        start of the session.
+
+country                      STRING     Country of the session. May be
+                                        "(not set)" for some rows.
+
+city                         STRING     City of the session. Common invalid
+                                        values: "not available in demo dataset",
+                                        "(not set)" — filter before analysis.
+
+totalTransactionRevenue      INTEGER    Total revenue for the session in MICROS.
+                                        Divide by 1,000,000 to get USD.
+                                        NULL for non-converting sessions.
+
+transactions                 INTEGER    Number of transactions completed in the
+                                        session. NULL or 0 for non-converters.
+
+timeOnSite                   INTEGER    Duration of the session in seconds.
+                                        NULL for bounce sessions.
+
+pageviews                    INTEGER    Number of pages viewed in the session.
+
+sessionQualityDim            INTEGER    Google's internal purchase intent score.
+                                        Range: 1–100. Higher = stronger intent.
+                                        Used in cart abandonment query (filter >60).
+
+date                         STRING     Date of session in YYYYMMDD format.
+                                        NOT a DATE type — requires:
+                                        PARSE_DATE('%Y%m%d', date)
+
+visitId (session)            INTEGER    See visitId above.
+
+type                         STRING     Hit type: PAGE or EVENT.
+
+productRefundAmount          INTEGER    Refund amount in micros. Mostly NULL
+                                        in this dataset.
+
+productQuantity              INTEGER    Units of this product in the hit.
+                                        NULL if no product interaction.
+
+productPrice                 INTEGER    Price of the product in micros.
+
+productRevenue               INTEGER    Revenue from the product in micros.
+                                        NULL if no purchase recorded.
+                                        Divide by 1,000,000 for USD.
+
+productSKU                   STRING     Unique product identifier (SKU).
+                                        Used for COUNT(DISTINCT productSKU)
+                                        to count unique products per category.
+
+v2ProductName                STRING     Product display name.
+                                        Filter: "(not set)", "${escCatTitle}"
+
+v2ProductCategory            STRING     Full hierarchy path for the product
+                                        category. Examples:
+                                        "Home/Nest/Nest-USA/"
+                                        "Home/Apparel/Men's/Men's-T-Shirts/"
+                                        Requires CASE WHEN cleaning for grouping.
+                                        Filter: "(not set)", "${escCatTitle}"
+
+productVariant               STRING     Product variant (size, colour, etc.).
+                                        Mostly "(not set)" in this dataset.
+
+currencyCode                 STRING     Transaction currency. Primarily "USD".
+
+itemQuantity                 INTEGER    Legacy field. Use productQuantity instead.
+
+itemRevenue                  INTEGER    Legacy field. Use productRevenue instead.
+
+transactionRevenue           INTEGER    Legacy field. Use totalTransactionRevenue.
+
+transactionId                STRING     Unique transaction identifier.
+                                        Use COUNT(DISTINCT transactionId) for
+                                        accurate order counts.
+
+pageTitle                    STRING     Title of the page viewed in the hit.
+
+searchKeyword                STRING     Search keyword if the session originated
+                                        from a search. Mostly NULL.
+
+pagePathLevel1               STRING     First segment of the page URL path.
+                                        Example: "/google+redesign/"
+
+eCommerceAction_type         STRING     Funnel action code for the hit. Values:
+                                        0 = Unknown / not a funnel action
+                                        1 = Product List View
+                                        2 = Product Detail View
+                                        3 = Add to Cart
+                                        4 = Remove from Cart
+                                        5 = Begin Checkout
+                                        6 = Purchase Completed
+                                        Used in funnel analysis (Query 10).
+
+eCommerceAction_step         INTEGER    Checkout step number within action type 5.
+
+eCommerceAction_option       STRING     Payment method or shipping option
+                                        selected. Mostly NULL.
+
+--------------------------------------------------------------------------------
+4. CRITICAL DATA NOTES
+--------------------------------------------------------------------------------
+
+Revenue in Micros
+    totalTransactionRevenue and productRevenue are stored as integers in micros
+    (×1,000,000). Always divide by 1,000,000 before reporting. Forgetting this
+    produces numbers 1 million times too large.
+
+    Example: 85106707194 micros = $85,106,707.19
+
+Session Deduplication
+    The table has one row per hit, not per session. Before calculating any
+    session-level metric (conversion rate, channel analysis, customer LTV),
+    deduplicate using:
+    CONCAT(fullVisitorId, CAST(visitId AS STRING)) AS unique_session_id
+
+    Without this, a session with 4 product page views and 1 transaction
+    counts as 4 sessions — inflating denominators and understating conversion.
+
+Date Column
+    The date column is stored as a STRING in YYYYMMDD format, not a DATE type.
+    All date arithmetic and grouping requires:
+    PARSE_DATE('%Y%m%d', date)      — for conversion to DATE
+    FORMAT_DATE('%Y-%m', ...)       — for year-month grouping
+
+Invalid Geographic Values
+    City field contains rows with value "not available in demo dataset" and
+    "(not set)". Both must be filtered out before any city-level analysis:
+    WHERE city NOT IN ('not available in demo dataset', '(not set)')
+
+Venezuela Anomaly
+    Venezuela appears as rank-2 country by revenue with $41.6M across only
+    67 orders ($620,616 average order value). This is not consistent with
+    consumer purchasing behaviour and is almost certainly a data quality
+    artifact in the demo dataset. Exclude from international strategy analysis.
+
+Salem, Oregon Anomaly
+    Salem ranks 4th by city revenue with $15.01M from 85 orders ($176,604
+    average order value). The $176K average is ~7x the New York average
+    and likely reflects bulk or enterprise orders, not individual consumers.
+
+Product List View Undercount
+    eCommerceAction_type = '1' (Product List View) returns only ~264 sessions.
+    This is not a data error. Most traffic arrives directly on product detail
+    pages via search results or referral links, bypassing the listing page
+    entirely. Product List View is not the real top of the conversion funnel
+    for this store.
+
+--------------------------------------------------------------------------------
+5. SAMPLE QUERY — VERIFY CONNECTION
+--------------------------------------------------------------------------------
+
+-- Run this first to confirm access and check basic stats
+
+SELECT
+  COUNT(*)                                          AS total_rows,
+  COUNT(DISTINCT fullVisitorId)                     AS unique_visitors,
+  COUNT(DISTINCT
+    CONCAT(fullVisitorId, CAST(visitId AS STRING))) AS unique_sessions,
+  COUNT(DISTINCT transactionId)                     AS total_transactions,
+  ROUND(
+    SUM(totalTransactionRevenue) / 1000000, 2)      AS total_revenue_usd,
+  MIN(date)                                         AS earliest_date,
+  MAX(date)                                         AS latest_date
+FROM `data-to-insights.ecommerce.all_sessions`
+WHERE totalTransactionRevenue IS NOT NULL;
+
+-- Expected output (approximate):
+-- total_rows         ~15,000,000+
+-- unique_visitors    ~714,000
+-- unique_sessions    ~903,000
+-- total_transactions ~20,000+
+-- total_revenue_usd  510081005.94
+-- earliest_date      20160801
+-- latest_date        20170801
+
+--------------------------------------------------------------------------------
+6. RELATED TABLES IN THE SAME DATASET
+--------------------------------------------------------------------------------
+
+data-to-insights.ecommerce.products
+    Contains product-level details. Can be joined on productSKU for
+    additional product attributes not in all_sessions.
+
+data-to-insights.ecommerce.orders
+    Order-level table. Useful for validating transaction counts from
+    all_sessions against confirmed order records.
+
+data-to-insights.ecommerce.rev_forecast
+    Revenue forecast table. Can be used for forecast vs. actuals comparison.
+
+--------------------------------------------------------------------------------
+7. KNOWN LIMITATIONS
+--------------------------------------------------------------------------------
+
+- No cost/spend data: paid channel ROI (Paid Search, Display) cannot be
+  calculated without cost-per-click or campaign spend data.
+
+- No user identity linking: fullVisitorId is browser/device-specific. The
+  same person on a phone and laptop appears as two different visitors.
+
+- No product margin data: units sold and revenue do not tell you which
+  products are profitable without a cost table to join against.
+
+- sessionQualityDim scoring model is proprietary: Google does not publish
+  the exact formula. The 1–100 score is treated as an opaque intent signal.
+
+- Demo dataset caveats: some values (Venezuela revenue, Salem AOV, top
+  customer lifetime spend) are inconsistent with real consumer behaviour
+  and should be validated before use in production analysis.
+
+================================================================================
+  END OF DATA SOURCE FILE
+================================================================================
