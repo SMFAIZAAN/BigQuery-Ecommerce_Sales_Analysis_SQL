@@ -489,4 +489,4 @@ Table: all_sessions
 - Build a date spine to fill in any months with zero transactions, so a monthly trend chart does not silently skip periods
 - Replace the CASE WHEN category cleaning with a lookup table — the current approach misclassifies any new category path not covered by existing LIKE patterns
 - Add a `churn_reason`-equivalent field (even synthetic/categorical) based on session exit behaviour, to enable root-cause labelling beyond funnel stage
-- Export the retargeting list to a scheduled query with a BigQuery table destination — automates the audience refresh rather than requiring a manual query run
+- Export the retargeting list to a scheduled query with a BigQuery table destination — automates the audience refresh rather than requiring a manual query run.
